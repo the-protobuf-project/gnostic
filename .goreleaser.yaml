@@ -1,0 +1,112 @@
+# GoReleaser configuration for gnostic.
+# Builds the main `gnostic` CLI plus the protoc plugins used to generate
+# OpenAPI / JSON Schema specs from .proto files, then publishes a Homebrew
+# formula to github.com/the-protobuf-project/homebrew-tap.
+#
+# Docs: https://goreleaser.com
+version: 2
+
+project_name: gnostic
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  # The main gnostic CLI (OpenAPI <-> Protocol Buffers).
+  - id: gnostic
+    main: .
+    binary: gnostic
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+
+  # protoc plugin: generates an OpenAPI v3 spec from .proto files.
+  - id: protoc-gen-openapi
+    main: ./cmd/protoc-gen-openapi
+    binary: protoc-gen-openapi
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+
+  # protoc plugin: generates a JSON Schema from .proto files.
+  - id: protoc-gen-jsonschema
+    main: ./cmd/protoc-gen-jsonschema
+    binary: protoc-gen-jsonschema
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+
+archives:
+  - id: default
+    ids:
+      - gnostic
+      - protoc-gen-openapi
+      - protoc-gen-jsonschema
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "Merge pull request"
+      - "Merge branch"
+
+homebrew_casks:
+  - name: gnostic
+    binaries:
+      - gnostic
+      - protoc-gen-openapi
+      - protoc-gen-jsonschema
+    repository:
+      owner: the-protobuf-project
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: "https://github.com/the-protobuf-project/gnostic"
+    description: "Tool for building better REST APIs through knowledge; converts OpenAPI to/from Protocol Buffers and generates OpenAPI/JSON Schema from .proto files"
+    commit_author:
+      name: goreleaserbot
+      email: bot@goreleaser.com
+    commit_msg_template: "chore(cask): update {{ .ProjectName }} to {{ .Tag }}"
+    # Binaries are not notarized; strip the quarantine attribute so they run.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            ["gnostic", "protoc-gen-openapi", "protoc-gen-jsonschema"].each do |b|
+              system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/#{b}"]
+            end
+          end
+
+release:
+  github:
+    owner: the-protobuf-project
+    name: gnostic
