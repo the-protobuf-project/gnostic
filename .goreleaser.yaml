@@ -97,14 +97,16 @@ homebrew_casks:
       email: bot@goreleaser.com
     commit_msg_template: "chore(cask): update {{ .ProjectName }} to {{ .Tag }}"
     # Binaries are not notarized; strip the quarantine attribute so they run.
-    hooks:
-      post:
-        install: |
-          if OS.mac?
-            ["gnostic", "protoc-gen-openapi", "protoc-gen-jsonschema"].each do |b|
-              system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/#{b}"]
-            end
-          end
+    # Homebrew deprecated `postflight`; GoReleaser hooks can only emit that,
+    # so the install steps go in a custom block instead.
+    custom_block: |
+      postflight_steps do
+        on_macos do
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "gnostic"], chdir: "."
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "protoc-gen-openapi"], chdir: "."
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "protoc-gen-jsonschema"], chdir: "."
+        end
+      end
 
 release:
   github:
